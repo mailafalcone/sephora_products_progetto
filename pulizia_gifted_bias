@@ -1,0 +1,219 @@
+{
+  "cells": [
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "# Step 1: Anatomia del Dataset, Pulizia e Rimozione del *Gifted Bias*\n",
+        "\n",
+        "In questo primo notebook affrontiamo la preparazione dei dati grezzi provenienti dai 6 file del catalogo Sephora USA:\n",
+        "1. **Allineamento della granularità:** `product_info.csv` contiene **1 riga = 1 prodotto**, mentre i 5 file `reviews_*.csv` contengono **1 riga = 1 recensione**. Prima di applicare il clustering (K-Means) sui cosmetici, dobbiamo filtrare le singole recensioni e poi aggregarle per `product_id`.\n",
+        "2. **Individuazione ed eliminazione del *Gifted Bias*:** isoliamo le recensioni sponsorizzate o ricevute in omaggio (che gonfiano artificialmente i voti medi di circa +0,35 stelle) per basare le metriche esclusivamente sull'esperienza d'uso autentica.\n",
+        "3. **Soglia di stabilità statistica:** manteniamo solo i prodotti Skincare con almeno **20 recensioni organiche**, così da garantire medie e deviazioni standard affidabili."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "import os\n",
+        "import numpy as np\n",
+        "import pandas as pd\n",
+        "\n",
+        "# Configurazione visualizzazione tabelle\n",
+        "pd.set_option('display.max_columns', None)\n",
+        "pd.set_option('display.precision', 3)"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## 1. Caricamento del Catalogo e dei 5 File delle Recensioni\n",
+        "\n",
+        "Carichiamo `product_info.csv` e concateniamo i 5 file delle recensioni (`reviews_0-250.csv` fino a `reviews_1250-end.csv`). Verifichiamo inoltre che tutti i prodotti recensiti appartengano alla macro-categoria **Skincare**."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "# Cartella contenente i file CSV scaricati da Kaggle\n",
+        "DATA_DIR = 'data'\n",
+        "\n",
+        "catalog_path = os.path.join(DATA_DIR, 'product_info.csv')\n",
+        "review_files = [\n",
+        "    os.path.join(DATA_DIR, 'reviews_0-250.csv'),\n",
+        "    os.path.join(DATA_DIR, 'reviews_250-500.csv'),\n",
+        "    os.path.join(DATA_DIR, 'reviews_500-750.csv'),\n",
+        "    os.path.join(DATA_DIR, 'reviews_750-1250.csv'),\n",
+        "    os.path.join(DATA_DIR, 'reviews_1250-end.csv')\n",
+        "]\n",
+        "\n",
+        "# Caricamento catalogo\n",
+        "catalog = pd.read_csv(catalog_path)\n",
+        "\n",
+        "# Caricamento e concatenazione delle recensioni (low_memory=False evita warning sui tipi misti)\n",
+        "reviews_list = [pd.read_csv(f, low_memory=False) for f in review_files]\n",
+        "reviews = pd.concat(reviews_list, ignore_index=True)\n",
+        "\n",
+        "print(f\"Prodotti unici nel catalogo generale: {catalog['product_id'].nunique():,}\")\n",
+        "print(f\"Macro-categorie presenti: {catalog['primary_category'].dropna().unique().tolist()}\")\n",
+        "print(f\"Recensioni totali caricate: {len(reviews):,}\")\n",
+        "print(f\"Prodotti unici presenti nei file recensioni: {reviews['product_id'].nunique():,}\")\n",
+        "\n",
+        "# Verifica copertura categoria Skincare\n",
+        "skincare_catalog = catalog[catalog['primary_category'] == 'Skincare'].copy()\n",
+        "reviewed_ids = set(reviews['product_id'].unique())\n",
+        "skincare_ids = set(skincare_catalog['product_id'].unique())\n",
+        "\n",
+        "print(f\"\\nProdotti Skincare nel catalogo: {len(skincare_catalog):,}\")\n",
+        "print(f\"Prodotti Skincare con almeno una recensione: {len(skincare_ids.intersection(reviewed_ids)):,}\")\n",
+        "print(f\"Prodotti Skincare senza alcuna recensione: {len(skincare_ids - reviewed_ids):,}\")"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## 2. Analisi e Rimozione del *Gifted Bias*\n",
+        "\n",
+        "Analizzando il titolo e il testo delle recensioni, individuiamo i commenti che contengono dichiarazioni esplicite di omaggio o incentivo promozionale (`gifted`, `complimentary`, `free product`, `in exchange for`). Confrontiamo quindi la media dei voti sponsorizzati rispetto a quelli organici (spontanei)."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "# Uniamo titolo e testo della recensione gestendo eventuali valori mancanti\n",
+        "full_text = (\n",
+        "    reviews['review_title'].fillna('') + ' ' + reviews['review_text'].fillna('')\n",
+        ")\n",
+        "\n",
+        "# Pattern regex case-insensitive per intercettare le recensioni incentivizzate\n",
+        "gifted_pattern = r'gifted|complimentary|free product|in exchange for'\n",
+        "reviews['is_gifted'] = full_text.str.contains(gifted_pattern, case=False, regex=True)\n",
+        "\n",
+        "# Confronto statistico tra recensioni gifted e organiche\n",
+        "gifted_pct = reviews['is_gifted'].mean() * 100\n",
+        "mean_gifted = reviews.loc[reviews['is_gifted'], 'rating'].mean()\n",
+        "mean_organic = reviews.loc[~reviews['is_gifted'], 'rating'].mean()\n",
+        "\n",
+        "print(\"--- ANALISI GIFTED BIAS ---\")\n",
+        "print(f\"Quota recensioni sponsorizzate (gifted): {gifted_pct:.2f}%\")\n",
+        "print(f\"Media voto recensioni GIFTED:   {mean_gifted:.2f} stelle\")\n",
+        "print(f\"Media voto recensioni ORGANICHE: {mean_organic:.2f} stelle\")\n",
+        "print(f\"Gonfiaggio medio rilevato:      +{mean_gifted - mean_organic:.2f} stelle\")"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## 3. Filtro delle Recensioni Organiche e Aggregazione per Prodotto\n",
+        "\n",
+        "Eliminiamo tutte le recensioni marcate come `is_gifted == True` e raggruppiamo le recensioni autentiche per `product_id`. In questo modo passiamo dalla granularità *singola recensione* alla granularità *singolo prodotto*, calcolando:\n",
+        "- `org_reviews_count`: numero di recensioni organiche;\n",
+        "- `org_rating`: voto medio reale (1–5 stelle);\n",
+        "- `org_rating_std`: deviazione standard dei voti organici (misura di **polarizzazione**);\n",
+        "- `org_rec_rate`: percentuale di acquirenti reali che consigliano il prodotto (`is_recommended`)."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "# Teniamo esclusivamente le recensioni organiche\n",
+        "organic_reviews = reviews[~reviews['is_gifted']].copy()\n",
+        "\n",
+        "# Aggregazione per singolo product_id\n",
+        "product_metrics = organic_reviews.groupby('product_id').agg(\n",
+        "    org_reviews_count=('rating', 'count'),\n",
+        "    org_rating=('rating', 'mean'),\n",
+        "    org_rating_std=('rating', 'std'),\n",
+        "    org_rec_rate=('is_recommended', 'mean')\n",
+        ").reset_index()\n",
+        "\n",
+        "print(f\"Prodotti con almeno 1 recensione organica: {len(product_metrics):,}\")\n",
+        "product_metrics.head()"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## 4. Unione con il Catalogo Skincare e Soglia di Affidabilità ($\\ge 20$ recensioni)\n",
+        "\n",
+        "Uniamo le metriche organiche al catalogo Skincare tramite `product_id`, applichiamo la soglia minima di **20 recensioni organiche** per evitare medie e deviazioni standard instabili su prodotti appena usciti, verifichiamo eventuali valori mancanti residui e salviamo il dataset pulito intermedio (`skincare_clean_step1.csv`)."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "# Inner join con il catalogo Skincare\n",
+        "df_skincare = pd.merge(\n",
+        "    skincare_catalog,\n",
+        "    product_metrics,\n",
+        "    on='product_id',\n",
+        "    how='inner'\n",
+        ")\n",
+        "\n",
+        "# Filtro soglia minima di affidabilità statistica (>= 20 recensioni reali)\n",
+        "df_clean = df_skincare[df_skincare['org_reviews_count'] >= 20].copy()\n",
+        "\n",
+        "# Controllo valori mancanti nelle variabili chiave per le fasi successive\n",
+        "cols_check = [\n",
+        "    'price_usd', 'secondary_category', 'loves_count',\n",
+        "    'org_rating', 'org_rating_std', 'org_rec_rate'\n",
+        "]\n",
+        "\n",
+        "print(\"--- VALORI MANCANTI DOPO IL FILTRO >= 20 RECENSIONI ---\")\n",
+        "print(df_clean[cols_check].isna().sum())\n",
+        "\n",
+        "# Rimozione eventuali righe con NaN residui (es. prodotti privi di risposte su is_recommended)\n",
+        "df_clean = df_clean.dropna(subset=cols_check).reset_index(drop=True)\n",
+        "\n",
+        "print(f\"\\nDataset Skincare pulito pronto per lo Step 2: {len(df_clean):,} prodotti.\")\n",
+        "print(\"\\nDistribuzione per sottocategoria:\")\n",
+        "print(df_clean['secondary_category'].value_counts())\n",
+        "\n",
+        "# Salvataggio checkpoint leggero (includibile direttamente nella repository GitHub)\n",
+        "output_path = os.path.join(DATA_DIR, 'skincare_clean_step1.csv')\n",
+        "df_clean.to_csv(output_path, index=False)\n",
+        "print(f\"\\nFile salvato correttamente in: {output_path}\")"
+      ]
+    }
+  ],
+  "metadata": {
+    "kernelspec": {
+      "display_name": "Python 3",
+      "language": "python",
+      "name": "python3"
+    },
+    "language_info": {
+      "codemirror_mode": {
+        "name": "ipython",
+        "version": 3
+      },
+      "file_extension": ".py",
+      "mimetype": "text/x-python",
+      "name": "python",
+      "nbconvert_exporter": "python",
+      "pygments_lexer": "ipython3",
+      "version": "3.10.0"
+    }
+  },
+  "nbformat": 4,
+  "nbformat_minor": 5
+}
