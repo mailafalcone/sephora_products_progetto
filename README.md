@@ -7,7 +7,7 @@ L'obiettivo è ripulire oltre un milione di recensioni reali dalle distorsioni p
 
 ## STRUTTURA DELLA REPOSITORY
 * `sephora_notebook.ipynb`: notebook Python completo con pulizia dati, analisi esplorativa, ingegneria delle 5 metriche, clustering K-Means ($K=4$), test ANOVA e visualizzazioni.
-* `product_info.csv`: file del catalogo generale Sephora già incluso nella repository.
+* `grafici`: cartella contenente ...
 * `requirements.txt`: elenco delle librerie Python necessarie per eseguire il codice.
 * `presentazione.pptx`: slide illustrative del progetto e dell'uso critico dell'AI generativa.
 
