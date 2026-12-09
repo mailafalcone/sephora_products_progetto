@@ -12,7 +12,6 @@ L'obiettivo è ripulire oltre un milione di recensioni reali dalle distorsioni p
 * `presentazione.pptx`: slide illustrative del progetto e dell'uso critico dell'AI generativa.
 
 ## IL DATASET
-A causa dei limiti di dimensione dei file su GitHub, i dataset delle recensioni non sono inclusi direttamente nella repository (ad eccezione del catalogo `product_info.csv`). 
-Per rieseguire il codice da zero:
+A causa dei limiti di dimensione dei file su GitHub, i file che compongono il dataset non sono inclusi direttamente nella repository. Per rieseguire il codice da zero:
 1. Scaricare l'archivio completo da Kaggle: [Sephora Products and Skincare Reviews](https://www.kaggle.com/datasets/nadyinky/sephora-products-and-skincare-reviews)
-2. Estrarre e posizionare i 6 file CSV (`product_info.csv` e i 5 file `reviews_*.csv`) nella cartella principale accanto al notebook.
+2. Estrarre e posizionare i 6 file CSV (`product_info.csv` e i 5 file `reviews_*.csv`) in una cartella nominata `data` accanto al notebook.
