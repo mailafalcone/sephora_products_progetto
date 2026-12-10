@@ -11,7 +11,7 @@ Questo progetto analizza il mercato **Sephora Skincare** combinando i dati del c
 *(Nota: i file del dataset non sono presenti nella repository a causa delle loro dimensioni).*
 
 ## Come scaricare e preparare il dataset
-I file del dataset non sono caricati su GitHub perché superano le dimensioni per il caricamento. Per eseguire il notebook in locale:
+I file del dataset non sono caricati su GitHub perché superano le dimensioni consentite. Per eseguire il notebook in locale:
 
 1. Scarica il dataset **Sephora Products and Skincare Reviews** da **Kaggle**, al seguente link: https://www.kaggle.com/datasets/nadyinky/sephora-products-and-skincare-reviews
 2. Crea una cartella chiamata `data/` nella stessa directory in cui si trova `Notebook_Sephora.ipynb`
