@@ -23,9 +23,8 @@ I file del dataset non sono caricati su GitHub perché superano le dimensioni pe
    - `reviews_750-1250.csv`
    - `reviews_1250-end.csv`
 
-
 ## Esecuzione del notebook
 1. Assicurati di avere installate in Python le librerie principali (`numpy`, `pandas`, `matplotlib`, `scikit-learn`, `scipy`).
-2. Apri `Notebook_Sephora.ipynb` in Jupyter Notebook, JupyterLab o VS Code[cite: 10].
+2. Apri `Notebook_Sephora.ipynb` in VS Code
 3. Esegui le celle in ordine dall'inizio alla fine per riprodurre tabelle, analisi e grafici.
 
